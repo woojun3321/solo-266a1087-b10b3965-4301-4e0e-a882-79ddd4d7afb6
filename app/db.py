@@ -56,6 +56,21 @@ CREATE TABLE IF NOT EXISTS well_attributions (
     candidates TEXT NOT NULL DEFAULT '[]',
     PRIMARY KEY (revision, well_id)
 );
+
+-- 分宗/并宗承接记录：revision 为承接关系生效的已发布版本。
+-- 每个 (组, 旧号, 新号) 一行；旧号在该版本退役，新号在该版本启用。
+CREATE TABLE IF NOT EXISTS parcel_lineage (
+    revision      INTEGER NOT NULL REFERENCES versions(revision),
+    group_no      INTEGER NOT NULL,
+    change_type   TEXT NOT NULL CHECK (change_type IN ('split', 'merge')),
+    old_parcel_id TEXT NOT NULL,
+    new_parcel_id TEXT NOT NULL,
+    PRIMARY KEY (revision, group_no, old_parcel_id, new_parcel_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_lineage_old ON parcel_lineage (old_parcel_id, revision);
+CREATE INDEX IF NOT EXISTS idx_lineage_new ON parcel_lineage (new_parcel_id, revision);
+CREATE INDEX IF NOT EXISTS idx_parcels_id ON parcels (parcel_id, revision);
 """
 
 
@@ -94,6 +109,7 @@ def init_db() -> None:
             try:
                 conn.execute("DELETE FROM well_attributions WHERE revision > ?", (current,))
                 conn.execute("DELETE FROM parcels WHERE revision > ?", (current,))
+                conn.execute("DELETE FROM parcel_lineage WHERE revision > ?", (current,))
                 conn.execute("DELETE FROM versions WHERE revision > ?", (current,))
                 conn.execute("COMMIT")
             except Exception:
